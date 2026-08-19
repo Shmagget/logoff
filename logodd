@@ -1,0 +1,25 @@
+$key = 'Software\OpenShell\StartMenu\Settings'
+$val = 'CommandLogOff'
+
+# Profiles currently loaded (logged-on users)
+Get-ChildItem Registry::HKEY_USERS |
+  Where-Object { $_.Name -match 'S-1-5-21-[\d\-]+$' } |
+  ForEach-Object {
+    $p = "Registry::$($_.Name)\$key"
+    New-Item -Path $p -Force | Out-Null
+    Set-ItemProperty -Path $p -Name ShutdownCommand -Value $val -Type String
+  }
+
+# Profiles not loaded, plus the Default profile (covers future logins)
+@((Get-ChildItem 'C:\Users' -Directory).FullName) | ForEach-Object {
+    $dat = Join-Path $_ 'NTUSER.DAT'
+    if (Test-Path $dat) {
+        $h = 'TmpHive'
+        reg load "HKU\$h" $dat 2>$null
+        if ($LASTEXITCODE -eq 0) {
+            reg add "HKU\$h\$key" /v ShutdownCommand /t REG_SZ /d $val /f | Out-Null
+            [gc]::Collect(); Start-Sleep -Milliseconds 500
+            reg unload "HKU\$h" 2>$null | Out-Null
+        }
+    }
+}
